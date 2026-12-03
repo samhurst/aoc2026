@@ -84,20 +84,32 @@ int main (int argc, char *argv[])
   }
 
   /*
-   * Find squares by identifying the top left of a tree, then look down and
+   * Find squares by identifying the top left of a square, then look down and
    * backwards to find the bottom left. Take that translation and then look for
    * the top right and then bottom right trees in the same location.
    */
   for (y_i = 0; y_i < y; y_i++) {
     for (x_i = 0; x_i < x; x_i++) {
       if (map[y_i][x_i] == TREE) {
+        /* We found a tree ! */
         size_t translation_x, translation_y;
         for (translation_y = 1; translation_y < y - y_i; translation_y++) {
+          /* 
+           * This horrible for loop checks to make sure we can't go out of
+           * bounds of the map array before doing any comparisons so it should
+           * exit early and not waste time checking impossible co-ordinates.
+           */
           for (translation_x = 0;
                (translation_x <= x_i) && ((x_i + translation_y) < x) &&
                ((x_i + translation_y - translation_x) <= x) &&
                ((y_i + translation_y + translation_x) < y);
                translation_x++) {
+            /*
+             * Only need to do one check for part one and part two because a
+             * x translation can be 0 - i.e. the second tree is straight down,
+             * and therefore a grid-aligned square. Anything else at an angle
+             * will have a non-zero x translation.
+             */
             if ((map[y_i + translation_y][x_i - translation_x] == TREE) &&
                 (map[y_i + translation_x][x_i + translation_y] == TREE) &&
                 (map[y_i + translation_y + translation_x][x_i + translation_y - translation_x] == TREE)) {
