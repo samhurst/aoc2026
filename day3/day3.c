@@ -8,6 +8,8 @@
 #define GROUND 0
 #define GROUND_CHAR '.'
 
+#define INVERT(x) (x * -1)
+
 int main (int argc, char *argv[])
 {
   FILE *fp;
@@ -81,33 +83,36 @@ int main (int argc, char *argv[])
     y_i++;
   }
 
-  /* 
-   * Find squares by identifying a new top left candidate, then counting along
-   * n to the next tree in the x axis and comparing if there's also a tree at
-   * +n in the y axis, then another +n x and +n y.
-   *
-   * BUT each tree MAY be the start of more than one square, so keep looking!
+  /*
+   * Find squares by identifying the top left of a tree, then look down and
+   * backwards to find the bottom left. Take that translation and then look for
+   * the top right and then bottom right trees in the same location.
    */
   for (y_i = 0; y_i < y; y_i++) {
     for (x_i = 0; x_i < x; x_i++) {
       if (map[y_i][x_i] == TREE) {
-        size_t offset;
-        /* Look for next tree in the X axis */
-        for (offset = 1; offset < x - x_i; offset++) {
-          /*
-           * Check to make sure it's actually possible to still make a square
-           * at this point, and if not exit early to save some time and also to
-           * make sure we don't run off the end of the array.
-           */
-          if (y_i + offset >= y) break;
-
-          if ((map[y_i][x_i + offset] == TREE) &&
-              (map[y_i + offset][x_i] == TREE) &&
-              (map[y_i + offset][x_i + offset] == TREE)) {
-           square_count++;
+        size_t translation_x, translation_y;
+        for (translation_y = 1; translation_y < y - y_i; translation_y++) {
+          for (translation_x = 0;
+               (translation_x <= x_i) && ((x_i + translation_y) < x) &&
+               ((x_i + translation_y - translation_x) <= x) &&
+               ((y_i + translation_y + translation_x) < y);
+               translation_x++) {
+            if ((map[y_i + translation_y][x_i - translation_x] == TREE) &&
+                (map[y_i + translation_x][x_i + translation_y] == TREE) &&
+                (map[y_i + translation_y + translation_x][x_i + translation_y - translation_x] == TREE)) {
+              printf ("Found %sgrid-aligned square at co-ordinates "
+                "(%lu,%lu)(%lu,%lu)(%lu,%lu)(%lu,%lu)\n",
+                (translation_x == 0)?(""):("non-"), x_i, y_i,
+                x_i - translation_x, y_i + translation_y,
+                x_i + translation_y, y_i + translation_x,
+                x_i + translation_y - translation_x,
+                y_i + translation_y + translation_x);
+              square_count++;
+            }
           }
         }
-      }      
+      }
     }
   }
 
