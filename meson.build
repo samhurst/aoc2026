@@ -3,3 +3,4 @@ project ('aoc2026', 'c', version : '0.0.1', license : 'WTFPL',
 
 subdir('day1')
 subdir('day2')
+subdir('day3')
