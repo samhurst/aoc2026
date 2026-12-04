@@ -1,83 +1,91 @@
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-int test_pattern_loop (const char *pattern, const size_t pattern_len,
-  const char *barcode, const size_t barcode_len)
+int test_works (const char *barcode, int barcode_size, int pattern_size)
 {
-  size_t barcode_i, pattern_i = 0;
+  char pattern[pattern_size];
+  int p_i = 0, b_i = 0;
 
-  for (barcode_i = 0; barcode_i < barcode_len; barcode_i++) {
-    if (barcode[barcode_i] != '?' && barcode[barcode_i] != pattern[pattern_i]) {
-      switch (barcode[barcode_i]) {
-        case 'r':
-        case 'o':
-        case 'y':
-        case 'g':
-        case 'b':
-        case 'v': break;
-        default: fprintf (stderr, "Unknown character: %c\n", barcode[barcode_i]);
-      }
-      return -1;
+  memcpy (pattern, barcode, pattern_size);
+
+  for (b_i = 0; b_i < barcode_size; b_i++) {
+    if ((pattern[p_i] != '?') && (pattern[p_i] != barcode[b_i]) && ((barcode[b_i] != '?'))) {
+      return b_i;
     }
-    if (++pattern_i >= pattern_len) {
-      pattern_i = 0;
+    if ((pattern[p_i] == '?' && barcode[b_i] != '?')) {
+      /* 
+       * If the barcode doesn't have a wild, update the copy of the pattern to
+       * make sure it still applies when it loops.
+       */
+      pattern[p_i] = barcode[b_i];
     }
+    if (++p_i >= pattern_size) p_i=0;
   }
-
-  return 0;
-}
-
-/*
- * Re-entrant function that returns non-zero when it's brute-forced the pattern
- * to something that works.
- */
-int try_character (char *pattern, size_t offset,
-  const char *barcode, const size_t barcode_len)
-{
-  char colours[] = "roygbv";
-  int i, len, shortest_len = barcode_len;
-
-  if (offset >= barcode_len) return -1;
-
-  if (barcode[offset] == '?') {
-    for (i = 0; i < 6; i++) {
-      pattern[offset] = colours[i];
-      if (test_pattern_loop (pattern, offset+1, barcode, barcode_len) == 0) {
-        /* Found a match, return the length */
-        return offset + 1;
-      }
-      len = try_character (pattern, offset+1, barcode, barcode_len);
-      if (len < shortest_len) {
-        shortest_len = len;
-      }
-    }
-
-    return shortest_len;
-  } 
-  pattern[offset] = barcode[offset];
-  if (test_pattern_loop (pattern, offset+1, barcode, barcode_len) == 0) {
-    return offset+1;
-  }
-  return try_character (pattern, offset+1, barcode, barcode_len);
+  return b_i;
 }
 
 enum {
-  PATTERN_R = 0x1,
-  PATTERN_O = 0x2,
-  PATTERN_Y = 0x4,
-  PATTERN_G = 0x8,
-  PATTERN_B = 0x10,
-  PATTERN_V = 0x20,
-  PATTERN_WILD = 0x40
+  COLOUR_R = 0x1,
+  COLOUR_O = 0x2,
+  COLOUR_Y = 0x4,
+  COLOUR_G = 0x8,
+  COLOUR_B = 0x10,
+  COLOUR_V = 0x20
 };
+
+int calculate_shortest_instructions (const char *input, int len)
+{
+  int i, count = 0, colour_seen = 0;
+
+  /*
+   * Do this separately as a cheap exit - if there's only ever a single colour,
+   * the answer is always 1. No colours at all and just wilds will also give an
+   * answer of 1 because any colour will work.
+   */
+  for (i = 0; i < len; i++) {
+    switch (input[i]) {
+      case 'r': colour_seen |= COLOUR_R; break;
+      case 'o': colour_seen |= COLOUR_O; break;
+      case 'y': colour_seen |= COLOUR_Y; break;
+      case 'g': colour_seen |= COLOUR_G; break;
+      case 'b': colour_seen |= COLOUR_B; break;
+      case 'v': colour_seen |= COLOUR_V; break;
+    }
+  }
+
+  while (colour_seen) {
+    if (colour_seen & 0x1) count++;
+    colour_seen >>= 1;
+  }
+
+  if (count < 2) {
+    i = 1;
+  } else {
+    for (i = 1; i <= len; i++) {
+      int matched = test_works (input, len, i);
+      if (matched == len) break;
+    }
+  }
+
+  printf ("Minimum length for input %.*s%s %d\n", (len > 30)?(30):(len), input,
+    (len > 30)?("... "):(""), i);
+
+  return i;
+}
 
 int main (int argc, char *argv[])
 {
   FILE *fp;
   char *line = NULL;
-  size_t len = 0;
   ssize_t read;
+  size_t len = 0;
 
-  int num_instructions = 0;
+  int i;
+  char *input;
+  int input_len = 0;
+
+  int part_one_answer = 0;
 
   if (argc != 2) {
     fprintf (stderr, "Usage: %s barcode-list\n", argv[0]);
@@ -89,83 +97,44 @@ int main (int argc, char *argv[])
     return -2;
   }
 
+  printf ("===== PART ONE =====\n");
+
   while ((read = getline (&line, &len, fp)) != -1) {
-    int i;
-    /* In the input, no barcode is >8 in length so this should suffice. */
-    char pattern[16] = {0}; 
-    unsigned int mask = 0;
-    int unique_colours = 0;
-    int num_wild = 0;
-    int pattern_len;
-
-
-    /* Count the number of unique colours */
     for (i = 0; i < read; i++) {
-      switch (line[i]) {
-        case 'r': mask |= PATTERN_R; break;
-        case 'o': mask |= PATTERN_O; break;
-        case 'y': mask |= PATTERN_Y; break;
-        case 'g': mask |= PATTERN_G; break;
-        case 'b': mask |= PATTERN_B; break;
-        case 'v': mask |= PATTERN_V; break;
-        case '?': num_wild++; break;
-        case '\0': 
-        case '\n':
-        case '\r': read = i; /* Will force a break from the for loop*/ break;
-        default: fprintf (stderr, "Unexpected character found: %c\n", line[i]);
+      /* While doing part one, calculate the buffer we'll need for part two */
+      if ((line[i] >= 98 /* b */ && line[i] <= 121 /* y */) || line[i] == '?') {
+        input_len++;
+      } else {
+        break;
       }
     }
-    
-    printf ("Considering number of instructions for line %.*s...\n",
-      (int) read, line);
-
-    while (mask > 0) {
-      if (mask & 0x1) unique_colours++;
-      mask >>= 1;
-    }
-
-    /*
-     * If there's only one unique colour, it doesn't matter if it's repeating
-     * or if there are wild - we only need a single instruction anyway so fast
-     * exit the loop and go to the next
-     */
-    if (unique_colours == 1 || num_wild == read) {
-      printf ("\t...only one unique colour found\n");
-      num_instructions++;
-      continue;
-    }
-    /* 
-     * If we have as many unique colours as there are read then we already have
-     * a complete barcode
-     */
-    if (unique_colours == read) {
-      printf ("\t...unique colours matches length\n");
-      num_instructions += read;
-      continue;
-    }
-
-    /*
-     * That exhausts the easy solutions to each row, now we have to actually
-     * find a pattern that works. I can't think of a smarter solution so I'm
-     * just going to brute force it character by character for wilds until it
-     * works.
-     */
-    pattern_len = try_character (pattern, 0, line, read);
-    if (pattern_len <= 0) {
-      fprintf (stderr, "Failed to make a pattern to match barcode %s\n", line);
-      num_instructions = -1;
-      break;
-    }
-    printf ("\t...pattern %.*s of length %d matches barcode %.*s\n",
-      pattern_len, pattern, pattern_len, (int) read, line);
-    num_instructions += pattern_len;
+    part_one_answer += calculate_shortest_instructions (line, i);
   }
 
-  if (num_instructions >= 0) {
-    printf("Lowest number of instructions: %d\n", num_instructions);
+  printf ("===== PART ONE ANSWER: %d =====\n\n", part_one_answer);
+
+  input = (char *) malloc (sizeof (char) * (input_len + 1));
+  if (input == NULL) return -1;
+
+  rewind (fp);
+
+  printf ("===== PART TWO =====\n");
+
+  input_len = 0;
+
+  while ((read = getline (&line, &len, fp)) != -1) {
+    for (i = 0; i < read; i++) {
+      if ((line[i] >= 98 && line[i] <= 121) || line[i] == '?') {
+        input[input_len] = line[i];
+        input_len++;
+      }
+    }
   }
 
+  printf ("===== PART TWO ANSWER: %d =====\n",
+    calculate_shortest_instructions (input, input_len));
+
+  free (input);
   fclose (fp);
-
-  return (num_instructions >= 0)?0:-3;
+  return 0;        
 }
